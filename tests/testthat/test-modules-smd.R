@@ -639,6 +639,74 @@ test_that("zero-cell vectors are decently handled by categorical SMD (artificial
 })
 
 
+test_that("disjoint level supports return NaN for categorical SMD", {
+
+    ## Asymmetric 3-level disjoint support: A vs B/C (49/51)
+    d1 <- data.frame(
+        grp = factor(c(rep("treat", 100), rep("control", 100)),
+                     levels = c("treat", "control")),
+        x   = factor(c(rep("A", 100), rep("B", 49), rep("C", 51)),
+                     levels = c("A", "B", "C")),
+        wt  = c(rep(1, 100), rep(2, 49), rep(1, 51))
+    )
+    expect_identical(StdDiffMulti(d1$x, d1$grp), NaN)
+    expect_identical(as.numeric(ExtractSmd(CreateTableOne(vars = "x", strata = "grp",
+                                                          data = d1, test = FALSE))),
+                     NaN)
+
+    svy1 <- svydesign(ids = ~ 1, data = d1, weights = ~ wt)
+    expect_identical(svyStdDiffMulti("x", "grp", svy1), NaN)
+    expect_identical(as.numeric(ExtractSmd(svyCreateTableOne(vars = "x", strata = "grp",
+                                                             data = svy1, test = FALSE))),
+                     NaN)
+
+    ## Symmetric 3-level disjoint support: A vs B/C (50/50) returns NaN without warning
+    d2 <- data.frame(
+        grp = factor(c(rep("treat", 100), rep("control", 100)),
+                     levels = c("treat", "control")),
+        x   = factor(c(rep("A", 100), rep("B", 50), rep("C", 50)),
+                     levels = c("A", "B", "C"))
+    )
+    expect_warning(res2 <- StdDiffMulti(d2$x, d2$grp), regexp = NA)
+    expect_identical(res2, NaN)
+
+    ## Both groups multi-level disjoint (A/B vs C/D) and dropped level unused (B vs C/D)
+    d3 <- data.frame(
+        grp = factor(c(rep("treat", 100), rep("control", 100)),
+                     levels = c("treat", "control")),
+        x1  = factor(c(rep("A", 30), rep("B", 70), rep("C", 40), rep("D", 60)),
+                     levels = c("A", "B", "C", "D")),
+        x2  = factor(c(rep("B", 100), rep("C", 49), rep("D", 51)),
+                     levels = c("A", "B", "C", "D"))
+    )
+    expect_identical(StdDiffMulti(d3$x1, d3$grp), NaN)
+    expect_identical(StdDiffMulti(d3$x2, d3$grp), NaN)
+
+    ## Three strata: one disjoint contrast (1 vs 2) and two overlapping contrasts
+    d4 <- data.frame(
+        grp = factor(c(rep("g1", 100), rep("g2", 100), rep("g3", 100)),
+                     levels = c("g1", "g2", "g3")),
+        x   = factor(c(rep("A", 100), rep("B", 49), rep("C", 51), rep("A", 50), rep("B", 50)),
+                     levels = c("A", "B", "C"))
+    )
+    res4 <- StdDiffMulti(d4$x, d4$grp)
+    expect_true(is.nan(res4[1]))
+    expect_true(is.finite(res4[2]) && res4[2] > 0)
+    expect_true(is.finite(res4[3]) && res4[3] > 0)
+
+    ## 2-level categorical variable with shared support (regression check for 1x1 matrix names)
+    d5 <- data.frame(
+        grp = factor(c(rep("g1", 100), rep("g2", 100))),
+        xA  = factor(c(rep("A", 50), rep("B", 50), rep("A", 100)), levels = c("A", "B")),
+        xB  = factor(c(rep("B", 100), rep("A", 50), rep("B", 50)), levels = c("A", "B"))
+    )
+    expect_equal(StdDiffMulti(d5$xA, d5$grp),
+                 StdDiff(as.numeric(d5$xA) - 1, d5$grp, binary = TRUE))
+    expect_equal(StdDiffMulti(d5$xB, d5$grp),
+                 StdDiff(as.numeric(d5$xB) - 1, d5$grp, binary = TRUE))
+})
+
+
 test_that("zero-cell vectors are decently handled by categorical SMD (real data)", {
 
     data(nhanes)
