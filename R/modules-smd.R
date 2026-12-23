@@ -96,9 +96,20 @@ StdDiffFromLstMeans <- function(lstMeans) {
                         sqMD <- NaN
                     }
 
+                } else if (anyNA(S) || anyNA(T_C)) {
+                    sqMD <- NaN
                 } else {
                     ## Squared Mahalanobis distance
-                    sqMD <- t(T_C) %*% MASS::ginv(S) %*% T_C
+                    ## ginv() drops components of T_C in the null space of S
+                    ## (which occurs when the two groups have disjoint level
+                    ## supports). Return NaN if S x = T_C has no solution.
+                    Sinv <- MASS::ginv(S)
+                    if (!isTRUE(all.equal(as.numeric(S %*% Sinv %*% T_C),
+                                          as.numeric(T_C)))) {
+                        sqMD <- NaN
+                    } else {
+                        sqMD <- t(T_C) %*% Sinv %*% T_C
+                    }
                 }
 
                 ## Add sqrt of MD to output
